@@ -219,6 +219,18 @@ assert_contains "$undo" "pre-import" "a pre-import snapshot was taken"
 assert_contains "$(find /var/lib/ddeploy/imports -name '*.sql*' | wc -l)" "0" "upload spool file removed after import"
 ddeploy api db dump testsite | gunzip > /tmp/api-dump.sql
 assert_contains "$(cat /tmp/api-dump.sql)" "INSERT INTO \`posts\`" "dump streams the live database"
+# The web UI's child stdout is a socketpair, not a pipe: /dev/stdout can't
+# be reopened there (ENXIO), so the dump must write to fd 1 as inherited.
+python3 - > /tmp/api-dump-sock.sql <<'PY'
+import socket, subprocess, sys, zlib
+a, b = socket.socketpair()
+p = subprocess.Popen(["ddeploy", "api", "db", "dump", "testsite"], stdout=b)
+b.close()
+buf = b"".join(iter(lambda: a.recv(65536), b""))
+p.wait()
+sys.stdout.write(zlib.decompress(buf, 47).decode() if p.returncode == 0 else "exit %d" % p.returncode)
+PY
+assert_contains "$(cat /tmp/api-dump-sock.sql)" "INSERT INTO \`posts\`" "dump streams to a socket stdout (web UI spawn)"
 out="$(head -c 4096 /bin/ls | ddeploy api run start db-import testsite --actor admin@example.com 2>/dev/null || true)"
 assert_contains "$out" "binary content" "a non-SQL upload is refused before anything runs"
 id="$(ddeploy api run start db-restore testsite --snapshot "$undo" --actor admin@example.com | run_id_of)"

@@ -1645,7 +1645,7 @@ api_db_dump() {
     if [[ "${src%%$'\t'*}" == file ]]; then
         cat "${src#*$'\t'}"
     else
-        dump_database "${src#*$'\t'}" /dev/stdout
+        dump_database "${src#*$'\t'}" -
     fi
 }
 

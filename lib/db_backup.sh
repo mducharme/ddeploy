@@ -8,7 +8,9 @@
 # series of dumps rather than a live mirror, and prunes old ones after
 # DB_BACKUP_RETENTION_DAYS.
 
-# Dumps $1 (db name) to $2 (output path, gzipped), using the same
+# Dumps $1 (db name) to $2 (output path, gzipped; "-" = this process's
+# own stdout — never /dev/stdout, which can't be reopened when fd 1 is a
+# socket, as it is under the web UI's spawn), using the same
 # local-vs-remote connection logic as db_admin_mysql (lib/db.sh) — works
 # whether the database is co-located or on a dedicated init-db server.
 # Relies on provision.sh's global `set -o pipefail` for the `| gzip` here
@@ -16,13 +18,23 @@
 dump_database() {
     local db_name="$1" out="$2"
     validate_db_identifier "$db_name" "database name"
+    if [[ "$out" == - ]]; then
+        _dump_database "$db_name"
+    else
+        _dump_database "$db_name" > "$out"
+    fi
+}
+
+# Writes $1's gzipped dump to stdout.
+_dump_database() {
+    local db_name="$1"
     if [[ ( "$DB_HOST" == "127.0.0.1" || "$DB_HOST" == "localhost" ) && -z "$DB_ADMIN_CREDENTIALS" ]]; then
-        mysqldump --single-transaction --routines --triggers --events "$db_name" | gzip > "$out"
+        mysqldump --single-transaction --routines --triggers --events "$db_name" | gzip
     else
         [[ -n "$DB_ADMIN_CREDENTIALS" ]] || die "DB_HOST ($DB_HOST) is remote but DB_ADMIN_CREDENTIALS is not set"
         [[ -f "$DB_ADMIN_CREDENTIALS" ]] || die "DB_ADMIN_CREDENTIALS file not found: $DB_ADMIN_CREDENTIALS"
         mysqldump --defaults-extra-file="$DB_ADMIN_CREDENTIALS" -h "$DB_HOST" \
-            --single-transaction --routines --triggers --events "$db_name" | gzip > "$out"
+            --single-transaction --routines --triggers --events "$db_name" | gzip
     fi
 }
 
