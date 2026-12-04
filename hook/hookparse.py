@@ -41,6 +41,16 @@ def canonicalize_git_url(url: str) -> str:
         s = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", "", s)
         if "@" in s:
             s = s.split("@", 1)[1]
+    # Bitbucket Cloud's SSH endpoints (ssh.bitbucket.org, and
+    # altssh.bitbucket.org for port 443) are the same repository as
+    # bitbucket.org, which is the host every webhook payload reports.
+    # Treat them as one so a site whose remote uses the SSH endpoint still
+    # matches a push notification.
+    host, sep, rest = s.partition("/")
+    host = host.split(":", 1)[0].lower()
+    if host in ("ssh.bitbucket.org", "altssh.bitbucket.org"):
+        host = "bitbucket.org"
+    s = f"{host}{sep}{rest}"
     if s.endswith(".git"):
         s = s[:-4]
     return s.lower()
