@@ -43,6 +43,8 @@ jobs:
         run: tests/unit.sh
       - name: unit tests (uploads extractor, hostile archives)
         run: python3 -m unittest tests/test_uploads_extract.py
+      - name: unit tests (webhook URL canonicalization)
+        run: python3 -m unittest tests/test_hookparse.py
       - name: python syntax (webhook listener)
         run: python3 -m py_compile hook/listener.py
       - name: python lint (webhook listener)
